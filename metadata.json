@@ -1,0 +1,6 @@
+{
+  "name": "AcolheMãe - Assistente Pós-Parto",
+  "description": "Landing page e assistente virtual inteligente dedicado a tirar dúvidas de mães no pós-parto sobre cuidados com o bebê, amamentação, recuperação física e sinais de alerta.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
