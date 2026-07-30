@@ -92,6 +92,7 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({ initialPrompt, ini
       }
     } catch (err: any) {
       console.error('Erro ao comunicar com o servidor:', err);
+      const isRateLimit = err?.message?.includes('Limite de requisições') || err?.message?.includes('Quota');
       const serverErrorMessage = err?.message && !err.message.includes('Erro na resposta')
         ? err.message
         : 'Desculpe, tive uma oscilação na conexão com a inteligência médica. Lembre-se: em caso de febre ou dor forte no bebê ou na mãe, procure atendimento médico imediato (SAMU 192).';
@@ -101,9 +102,11 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({ initialPrompt, ini
         sender: 'assistant',
         text: serverErrorMessage,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isRedFlag: true,
-        redFlagTitle: 'Alerta de Conexão ou Servidor',
-        redFlagAction: 'Se você ou o bebê apresentarem sintomas urgentes, ligue 192 ou procure o Pronto-Socorro.',
+        isRedFlag: !isRateLimit,
+        redFlagTitle: isRateLimit ? 'Limite Temporário da API' : 'Alerta de Conexão ou Servidor',
+        redFlagAction: isRateLimit
+          ? 'O limite de uso gratuito por minuto da API Gemini foi atingido. Por favor, aguarde de 30 a 60 segundos e tente enviar novamente.'
+          : 'Se você ou o bebê apresentarem sintomas urgentes, ligue 192 ou procure o Pronto-Socorro.',
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
