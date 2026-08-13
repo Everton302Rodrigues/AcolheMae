@@ -75,6 +75,10 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({ initialPrompt, ini
 
       const data = await response.json();
 
+      if (!response.ok) {
+        throw new Error(data?.error || `Erro HTTP ${response.status}`);
+      }
+
       if (data.success && data.data) {
         const assistantMsg: ChatMessage = {
           id: (Date.now() + 1).toString(),
@@ -92,9 +96,12 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({ initialPrompt, ini
       }
     } catch (err: any) {
       console.error('Erro ao comunicar com o servidor:', err);
-      const isRateLimit = err?.message?.includes('Limite de requisições') || err?.message?.includes('Quota');
-      const serverErrorMessage = err?.message && !err.message.includes('Erro na resposta')
-        ? err.message
+      const errorText = String(err?.message || '');
+      const isRateLimit = errorText.includes('Limite de requisições') || errorText.includes('Quota');
+      const isConfigOrAuthError = errorText.includes('chave da API') || errorText.includes('inválida') || errorText.includes('permissão');
+      const isModelError = errorText.includes('modelo') || errorText.includes('Groq');
+      const serverErrorMessage = errorText && !errorText.includes('Erro na resposta do assistente')
+        ? errorText
         : 'Desculpe, tive uma oscilação na conexão com a inteligência médica. Lembre-se: em caso de febre ou dor forte no bebê ou na mãe, procure atendimento médico imediato (SAMU 192).';
 
       const errorMsg: ChatMessage = {
@@ -102,11 +109,21 @@ export const ChatAssistant: React.FC<ChatAssistantProps> = ({ initialPrompt, ini
         sender: 'assistant',
         text: serverErrorMessage,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isRedFlag: !isRateLimit,
-        redFlagTitle: isRateLimit ? 'Limite Temporário da API' : 'Alerta de Conexão ou Servidor',
+        isRedFlag: !(isRateLimit || isConfigOrAuthError || isModelError),
+        redFlagTitle: isRateLimit
+          ? 'Limite Temporário da API'
+          : isConfigOrAuthError
+            ? 'Configuração da API'
+            : isModelError
+              ? 'Modelo de IA Indisponível'
+              : 'Alerta de Conexão ou Servidor',
         redFlagAction: isRateLimit
-          ? 'O limite de uso gratuito por minuto da API Gemini foi atingido. Por favor, aguarde de 30 a 60 segundos e tente enviar novamente.'
-          : 'Se você ou o bebê apresentarem sintomas urgentes, ligue 192 ou procure o Pronto-Socorro.',
+          ? 'O limite de uso gratuito da API foi atingido temporariamente. Aguarde de 30 a 60 segundos e tente novamente.'
+          : isConfigOrAuthError
+            ? 'Verifique a chave da API configurada no ambiente atual e reinicie a aplicação ou faça novo deploy.'
+            : isModelError
+              ? 'Verifique se o modelo configurado está disponível para sua conta Groq ou troque para outro modelo compatível.'
+              : 'Se você ou o bebê apresentarem sintomas urgentes, ligue 192 ou procure o Pronto-Socorro.',
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {

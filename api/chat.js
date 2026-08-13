@@ -1,11 +1,10 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import Groq from "groq-sdk";
 
 /**
  * Vercel Serverless Function: /api/chat
- * Handles chat messages securely on the backend without exposing GEMINI_API_KEY to the browser.
+ * Handles chat messages securely on the backend without exposing GROQ_API_KEY to the browser.
  */
 export default async function handler(req, res) {
-  // 1. Enable CORS headers for cross-origin requests if needed
   res.setHeader("Access-Control-Allow-Credentials", true);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,OPTIONS,PATCH,DELETE,POST,PUT");
@@ -14,13 +13,11 @@ export default async function handler(req, res) {
     "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version"
   );
 
-  // Handle preflight OPTIONS request
   if (req.method === "OPTIONS") {
     res.status(200).end();
     return;
   }
 
-  // 2. Validate HTTP method (Must be POST)
   if (req.method !== "POST") {
     res.status(405).json({
       success: false,
@@ -30,7 +27,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 3. Validate request body
     const { message, history = [], category = "geral" } = req.body || {};
 
     if (!message || typeof message !== "string" || !message.trim()) {
@@ -41,28 +37,18 @@ export default async function handler(req, res) {
       return;
     }
 
-    // 4. Verify API Key configuration
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
-      console.error("[Acolhe Mãe Backend] GEMINI_API_KEY não foi configurada nas variáveis de ambiente.");
+      console.error("[Acolhe Mãe Backend] GROQ_API_KEY não foi configurada nas variáveis de ambiente.");
       res.status(500).json({
         success: false,
-        error: "Erro de configuração no servidor. A chave da API Gemini não foi encontrada.",
+        error: "Erro de configuração no servidor. A chave da API Groq não foi encontrada.",
       });
       return;
     }
 
-    // 5. Initialize Google GenAI client
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "acolhe-mae-serverless",
-        },
-      },
-    });
+    const groq = new Groq({ apiKey });
 
-    // 6. Define System Instructions
     const systemInstruction = `Você é a "Acolhe Mãe", uma assistente virtual especializada em medicina puerperal, amamentação e cuidados neonatais. Você é profundamente empática, acolhedora, humana e segura. Seu atendimento é fundamentado em protocolos oficiais do Ministério da Saúde do Brasil, Sociedade Brasileira de Pediatria (SBP) e Organização Mundial da Saúde (OMS).
 
 DIRETRIZ OBRIGATÓRIA DE SEGURANÇA:
@@ -76,84 +62,57 @@ SEUS OBJETIVOS DE ATENDIMENTO:
 5. SCREENING DE EMERGÊNCIA (Red Flags): Identifique prontamente sinais de perigo. Se detectar febre no recém-nascido (< 3 meses com T >= 37.8°C), bebê gemente/letárgico, fraldas secas > 12h, sangramento materno abundante (encharcando absorvente em < 1h), febre alta com calafrios na mãe, dor no peito/falta de ar ou pensamentos de automutilação/ferir o bebê, marque isRedFlag como true e forneça orientações de socorro imediato (SAMU 192).
 
 ESTRUTURA DA RESPOSTA:
-Retorne a resposta estritamente em formato JSON estruturado com os seguintes campos:
-- replyText: Texto completo, empático e bem formatado da orientação para a mãe.
-- isRedFlag: boolean indicando se a situação exige atendimento de emergência.
-- redFlagTitle: Título curto de alerta (ex: "Alerta Médico: Febre em Recém-nascido") ou string vazia se isRedFlag for false.
-- redFlagAction: Instrução de ação imediata (ex: "Encaminhar para o Pronto-Socorro Infantil mais próximo ou ligar 192") ou string vazia.
-- suggestedQuestions: Array com exatamente 3 perguntas de acompanhamento úteis e curtas que a mãe pode fazer em seguida.`;
+Retorne a resposta estritamente em JSON com os campos:
+- replyText: string
+- isRedFlag: boolean
+- redFlagTitle: string
+- redFlagAction: string
+- suggestedQuestions: array com exatamente 3 strings curtas.`;
 
-    // 7. Format conversation history
     const formattedHistory = Array.isArray(history)
       ? history.slice(-6).map((msg) => ({
-          role: msg.sender === "user" ? "user" : "model",
-          parts: [{ text: msg.text }],
+          role: msg.sender === "user" ? "user" : "assistant",
+          content: typeof msg.text === "string" ? msg.text : "",
         }))
       : [];
 
-    const userPrompt = `Categoria da dúvida: ${category.toUpperCase()}\nPergunta da Mãe: "${message.trim()}"`;
+    const messages = [
+      { role: "system", content: systemInstruction },
+      ...formattedHistory,
+      {
+        role: "user",
+        content: `Categoria da dúvida: ${category.toUpperCase()}\nPergunta da Mãe: "${message.trim()}"`,
+      },
+    ];
 
-    // 8. Call Gemini API model with fallback support
-    const candidateModels = ["gemini-2.0-flash", "gemini-2.0-flash-lite"];
-    let response;
+    const candidateModels = [
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant"
+    ];
+
+    let completion;
     let lastError;
 
     for (const modelName of candidateModels) {
       try {
-        response = await ai.models.generateContent({
+        completion = await groq.chat.completions.create({
           model: modelName,
-          contents: [
-            ...formattedHistory,
-            {
-              role: "user",
-              parts: [{ text: userPrompt }],
-            },
-          ],
-          config: {
-            systemInstruction,
-            temperature: 0.4,
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                replyText: {
-                  type: Type.STRING,
-                  description: "Resposta acolhedora, explicativa e empática para a mãe.",
-                },
-                isRedFlag: {
-                  type: Type.BOOLEAN,
-                  description: "Indica se há risco de emergência médica ou sinal de alerta.",
-                },
-                redFlagTitle: {
-                  type: Type.STRING,
-                  description: "Título curto de aviso de emergência.",
-                },
-                redFlagAction: {
-                  type: Type.STRING,
-                  description: "Recomendação direta e urgente do que fazer.",
-                },
-                suggestedQuestions: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                  description: "Três sugestões de perguntas complementares para prosseguir.",
-                },
-              },
-              required: ["replyText", "isRedFlag", "suggestedQuestions"],
-            },
-          },
+          temperature: 0.4,
+          response_format: { type: "json_object" },
+          messages,
         });
-        if (response) break;
+        if (completion) break;
       } catch (err) {
         lastError = err;
-        console.warn(`[Acolhe Mãe API Warning] Modelo ${modelName} falhou:`, err.status || err.message);
+        console.warn(`[Acolhe Mãe API Warning] Modelo Groq ${modelName} falhou:`, err?.status || err?.message || err);
       }
     }
 
-    if (!response && lastError) {
+    if (!completion && lastError) {
       throw lastError;
     }
 
-    const rawText = response.text || "{}";
+    const rawText = completion?.choices?.[0]?.message?.content || "{}";
     let parsedData;
 
     try {
@@ -172,8 +131,27 @@ Retorne a resposta estritamente em formato JSON estruturado com os seguintes cam
       };
     }
 
-    // Ensure mandatory disclaimer is present in the reply text if not already covered
-    if (parsedData.replyText && !parsedData.replyText.includes("médico de confiança") && !parsedData.replyText.includes("pediatra")) {
+    parsedData.replyText = typeof parsedData.replyText === "string" ? parsedData.replyText : "";
+    parsedData.isRedFlag = Boolean(parsedData.isRedFlag);
+    parsedData.redFlagTitle = typeof parsedData.redFlagTitle === "string" ? parsedData.redFlagTitle : "";
+    parsedData.redFlagAction = typeof parsedData.redFlagAction === "string" ? parsedData.redFlagAction : "";
+    parsedData.suggestedQuestions = Array.isArray(parsedData.suggestedQuestions)
+      ? parsedData.suggestedQuestions.slice(0, 3).map((item) => String(item))
+      : [];
+
+    while (parsedData.suggestedQuestions.length < 3) {
+      parsedData.suggestedQuestions.push([
+        "Como melhorar a pega na amamentação?",
+        "Quais os cuidados com o coto umbilical?",
+        "Em qualquer dúvida médica, como consultar o pediatra?",
+      ][parsedData.suggestedQuestions.length]);
+    }
+
+    if (
+      parsedData.replyText &&
+      !parsedData.replyText.includes("médico de confiança") &&
+      !parsedData.replyText.includes("pediatra")
+    ) {
       parsedData.replyText += "\n\n*Lembre-se: Em qualquer dúvida relacionada à saúde física ou medicação da mãe ou do bebê, oriente-se e consulte sempre um pediatra ou médico de confiança.*";
     }
 
@@ -183,11 +161,21 @@ Retorne a resposta estritamente em formato JSON estruturado com os seguintes cam
     });
   } catch (error) {
     console.error("[Acolhe Mãe API Error]:", error);
-    const isQuotaError = error?.status === 429 || String(error).includes("429") || String(error).includes("Quota");
+    const status = error?.status || error?.code;
+    const errorText = String(error?.message || error).toLowerCase();
+    const isQuotaError = status === 429 || errorText.includes("429") || errorText.includes("quota") || errorText.includes("rate limit");
+    const isAuthError = status === 401 || status === 403 || errorText.includes("api key") || errorText.includes("authentication") || errorText.includes("unauthorized");
+    const isModelError = errorText.includes("model") || errorText.includes("not found") || errorText.includes("unsupported") || errorText.includes("invalid_request_error");
+
     const errorMessage = isQuotaError
-      ? "Limite de requisições da API Gemini atingido temporariamente. Por favor, aguarde alguns instantes e tente novamente."
-      : "Ocorreu um erro interno ao processar sua requisição. Por favor, tente novamente.";
-    res.status(isQuotaError ? 429 : 500).json({
+      ? "Limite de requisições da API Groq atingido temporariamente. Por favor, aguarde alguns instantes e tente novamente."
+      : isAuthError
+        ? "A chave da API Groq parece inválida ou sem permissão. Verifique a configuração e tente novamente."
+        : isModelError
+          ? "O modelo configurado da Groq não está disponível para esta chave ou conta. Tente outro modelo ou verifique sua conta Groq."
+          : `Ocorreu um erro interno ao processar sua requisição. Detalhe: ${error?.message || error}`;
+
+    res.status(isQuotaError ? 429 : isAuthError ? 401 : isModelError ? 400 : 500).json({
       success: false,
       error: errorMessage,
     });

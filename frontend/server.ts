@@ -7,12 +7,14 @@ import handler from "../api/chat.js";
 
 dotenv.config();
 
-const currentDir = typeof __dirname !== "undefined" 
-  ? __dirname 
+const currentDir = typeof __dirname !== "undefined"
+  ? __dirname
   : path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = process.cwd();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
 
 app.use(express.json());
 
@@ -37,7 +39,7 @@ async function setupServer() {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
-      configFile: path.join(currentDir, "vite.config.ts"),
+      configFile: path.join(projectRoot, "frontend", "vite.config.ts"),
     });
     app.use(vite.middlewares);
   } else {
@@ -48,8 +50,9 @@ async function setupServer() {
     });
   }
 
-  app.listen(PORT, () => {
-    console.log(`[Acolhe Mãe] Servidor rodando localmente em http://localhost:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    const displayHost = HOST === "0.0.0.0" ? "localhost" : HOST;
+    console.log(`[Acolhe Mãe] Servidor rodando localmente em http://${displayHost}:${PORT}`);
   });
 }
 

@@ -18,7 +18,7 @@ Assistente inteligente e humanizada para orientação e cuidados no pós-parto.
 2. **Configurar as Variáveis de Ambiente:**
    Crie ou edite o arquivo `.env` na raiz do projeto com a sua chave de API da Gemini:
    ```env
-   GEMINI_API_KEY="sua_chave_gemini_aqui"
+   GROQ_API_KEY="sua_chave_groq_aqui"
    APP_URL="http://localhost:3000"
    ```
 
