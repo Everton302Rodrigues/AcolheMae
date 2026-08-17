@@ -16,9 +16,10 @@ Assistente inteligente e humanizada para orientação e cuidados no pós-parto.
    ```
 
 2. **Configurar as Variáveis de Ambiente:**
-   Crie ou edite o arquivo `.env` na raiz do projeto com a sua chave de API da Gemini:
+   Crie ou edite o arquivo `.env` na raiz do projeto com a sua chave de API da Groq:
    ```env
    GROQ_API_KEY="sua_chave_groq_aqui"
+   GROQ_MODEL="openai/gpt-oss-20b"
    APP_URL="http://localhost:3000"
    ```
 
@@ -34,5 +35,5 @@ Assistente inteligente e humanizada para orientação e cuidados no pós-parto.
 ## 🛠️ Tecnologias Utilizadas
 - **Frontend**: React 19, TypeScript, Tailwind CSS, Lucide Icons, Motion
 - **Backend**: Express.js
-- **IA**: Google Gemini API (`gemini-3.6-flash`)
+- **IA**: Groq API (`openai/gpt-oss-20b`, com fallbacks compatíveis)
 - **Build Tool**: Vite

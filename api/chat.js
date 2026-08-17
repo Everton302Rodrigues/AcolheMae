@@ -85,10 +85,19 @@ Retorne a resposta estritamente em JSON com os campos:
       },
     ];
 
+    // Llama 3.1/3.3 were discontinued by Groq on 2026-08-16 for free and
+    // developer plans. Allow an explicit override while keeping current,
+    // production models as fallbacks.
     const candidateModels = [
-      "llama-3.3-70b-versatile",
-      "llama-3.1-8b-instant"
-    ];
+      process.env.GROQ_MODEL,
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.6-27b",
+    ].filter((modelName, index, models) => (
+      typeof modelName === "string" &&
+      modelName.trim() &&
+      models.indexOf(modelName) === index
+    ));
 
     let completion;
     let lastError;
